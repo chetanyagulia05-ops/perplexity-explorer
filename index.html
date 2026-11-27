@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Perplexity Explorer</title>
+  
+  <!-- Immediate Theme Application (Prevents Flash of Wrong Theme) -->
+  <script>
+    (function () {
+      const savedTheme = localStorage.getItem("perplexity_theme") || "dark";
+      document.documentElement.setAttribute("data-theme", savedTheme);
+    })();
+  </script>
+
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Top Sticky Navigation Bar -->
+  <nav class="navbar" role="navigation" aria-label="Main Navigation">
+    <div class="nav-container">
+      <a href="#" class="brand">
+        <div class="brand-icon" aria-hidden="true">&Pi;</div>
+        <span class="brand-name">Perplexity Explorer</span>
+      </a>
+
+      <div class="nav-right">
+        <!-- Model Status Badge -->
+        <div class="model-badge" title="Active Model">
+          <span class="model-badge-dot"></span>
+          <span>DistilGPT-2 &bull; q8</span>
+        </div>
+
+        <!-- Theme Switcher Button -->
+        <button id="themeToggleBtn" class="theme-switch-btn" aria-label="Switch between light and dark theme" title="Toggle Theme">
+          <!-- Sun Icon (shown in dark mode) -->
+          <svg class="theme-icon sun-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3" stroke="currentColor" stroke-width="2" stroke-linecap="round"></line>
+            <line x1="12" y1="21" x2="12" y2="23" stroke="currentColor" stroke-width="2" stroke-linecap="round"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" stroke="currentColor" stroke-width="2" stroke-linecap="round"></line>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" stroke="currentColor" stroke-width="2" stroke-linecap="round"></line>
+            <line x1="1" y1="12" x2="3" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"></line>
+            <line x1="21" y1="12" x2="23" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" stroke="currentColor" stroke-width="2" stroke-linecap="round"></line>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" stroke="currentColor" stroke-width="2" stroke-linecap="round"></line>
+          </svg>
+          <!-- Moon Icon (shown in light mode) -->
+          <svg class="theme-icon moon-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"></path>
+          </svg>
+          <span id="themeLabel">Light Mode</span>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main Content Wrap -->
+  <main class="wrap">
+    <header class="hero-header">
+      <h1 class="title">Perplexity <span>Explorer</span></h1>
+      <p class="sub">Inspect how a causal language model assigns probabilities to sequence tokens, visualize surprise heatmaps, compare sentence perplexity, and generate text.</p>
+    </header>
+
+    <!-- SECTION 1: Sentence Input & Live Inference -->
+    <section class="card" id="inputCard">
+      <h2>1. Type a sentence</h2>
+      <div class="what">
+        <strong>What is happening here?</strong> The model reads your sentence one token at a time. For each token it evaluates: <em>"How likely did I think this token was, given the preceding context?"</em>
+      </div>
+      
+      <div class="input-group">
+        <label for="sentence" class="sr-only">Input Sentence</label>
+        <input type="text" id="sentence" value="I love Python" placeholder="Type a sentence here..." autocomplete="off">
+      </div>
+
+      <!-- Dynamically generated sample sentence buttons -->
+      <div class="button-group" id="sampleButtonsContainer">
+        <!-- Rendered via JavaScript loop -->
+      </div>
+
+      <div class="action-row">
+        <button class="main" id="runBtn">Calculate perplexity</button>
+      </div>
+
+      <div class="status" id="status" aria-live="polite">
+        The model downloads the first time you click (one time only).
+      </div>
+    </section>
+
+    <!-- SECTION 2: Token Probability Breakdown Table & Surprise Heatmap -->
+    <section class="card" id="realCard" style="display:none">
+      <h2>2. Probability of each token &rarr; perplexity</h2>
+      <div class="what">
+        Perplexity = (1/P&#8321; &times; 1/P&#8322; &times; &hellip; &times; 1/P&#8345;)<sup>1/N</sup>. A low probability yields a high reciprocal 1/P, pushing perplexity up. Lower perplexity = the model found the sequence less surprising.
+      </div>
+
+      <!-- KPI Summary Strip -->
+      <div class="kpi-grid" id="kpiGrid"></div>
+
+      <!-- NEW FEATURE: Interactive Token Surprise Heatmap -->
+      <div class="heatmap-box" id="heatmapBox">
+        <div class="heatmap-header">
+          <span class="heatmap-title">&bull; Token Surprise Heatmap (Click any token for details)</span>
+          <div class="heatmap-legend">
+            <span class="legend-item"><span class="legend-dot dot-low"></span> Expected (&gt;10%)</span>
+            <span class="legend-item"><span class="legend-dot dot-med"></span> Medium (1%&ndash;10%)</span>
+            <span class="legend-item"><span class="legend-dot dot-high"></span> Surprising (&lt;1%)</span>
+          </div>
+        </div>
+        <div class="heatmap-tokens" id="heatmapTokens">
+          <!-- Populated by JavaScript -->
+        </div>
+        <div class="token-popover" id="tokenPopover">
+          <!-- Populated by token click -->
+        </div>
+      </div>
+
+      <!-- SVG Information Surprise Curve -->
+      <div class="chart-box" id="surpriseChartBox">
+        <div class="chart-header">
+          <span>&bull; Information Surprise Profile (-log&#8322; P)</span>
+          <span class="chart-caption">Higher peaks = unexpected tokens</span>
+        </div>
+        <svg id="surpriseChartSvg" class="chart-svg" viewBox="0 0 800 140" preserveAspectRatio="none" aria-label="Token Surprise Chart"></svg>
+      </div>
+
+      <div id="realOut">
+        <!-- Dynamically populated table and step breakdown -->
+      </div>
+
+      <!-- NEW FEATURE: Toolbar with Python Code Exporter & Copy Actions -->
+      <div class="actions-toolbar">
+        <button id="togglePythonBtn" class="btn-outline btn-sm">&lt;/&gt; Generate Python Code</button>
+        <button id="copyTableBtn" class="btn-sm">📋 Copy Table Data</button>
+        <button id="shareUrlBtn" class="btn-sm">🔗 Copy Shareable Link</button>
+      </div>
+
+      <!-- Collapsible Python Code Block -->
+      <div class="code-drawer" id="pythonDrawer">
+        <div class="code-drawer-header">
+          <span>Python (PyTorch &amp; Transformers) Reproduction</span>
+          <button id="copyCodeBtn" class="btn-sm">Copy Code</button>
+        </div>
+        <pre class="code-pre"><code id="pythonCodeContent"># Code will generate here</code></pre>
+      </div>
+    </section>
+
+    <!-- SECTION 3: Next Token Predictions & Interactive Autocomplete -->
+    <section class="card" id="nextCard" style="display:none">
+      <div class="card-header-flex">
+        <h2>3. What does the model predict next?</h2>
+        <button id="autocompleteBtn" class="btn-outline btn-sm">&plusmn; Autocomplete Top Token</button>
+      </div>
+      <div class="what">
+        The top 8 tokens the model expects right after your sentence. <strong>Click any token row below</strong> to append it to your sentence and predict again!
+      </div>
+      <div id="nextOut" class="prediction-list">
+        <!-- Dynamically rendered ranking bars -->
+      </div>
+    </section>
+
+    <!-- NEW SECTION: Sentence Comparison Analyzer -->
+    <section class="card" id="compareSection">
+      <h2>⚖️ Compare Two Sentences</h2>
+      <div class="what">
+        Test how the language model evaluates two alternative sentences (e.g. natural grammar vs word salad). Lower perplexity indicates the sentence the model prefers.
+      </div>
+
+      <div class="button-group" id="comparePresetsContainer">
+        <!-- Populated dynamically via JS loop -->
+      </div>
+
+      <div class="compare-grid">
+        <div class="compare-box">
+          <label for="compareA" class="compare-label">Sentence A (Reference)</label>
+          <input type="text" id="compareA" value="The cat sat on the comfortable mat.">
+        </div>
+        <div class="compare-box">
+          <label for="compareB" class="compare-label">Sentence B (Alternative)</label>
+          <input type="text" id="compareB" value="The mat on the comfortable cat sat.">
+        </div>
+      </div>
+
+      <button id="compareBtn" class="main">Compare Perplexity</button>
+      <div class="status" id="compareStatus" style="display:none"></div>
+
+      <div class="compare-results" id="compareResults">
+        <div class="verdict-banner" id="verdictBanner"></div>
+        <div class="compare-metrics-row">
+          <div class="metric-card">
+            <h4>Sentence A Perplexity</h4>
+            <div class="metric-pp-value" id="ppValA">--</div>
+          </div>
+          <div class="metric-card">
+            <h4>Sentence B Perplexity</h4>
+            <div class="metric-pp-value" id="ppValB">--</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: Interactive Manual Simulation -->
+    <section class="card" id="simCard">
+      <div class="card-header-flex">
+        <h2>4. Try it by hand</h2>
+        <span class="sim-tag">Simulated, not from the model</span>
+      </div>
+      <div class="what">
+        Type custom probabilities and watch perplexity update in real time. Try "All 1/8": when 8 tokens each have probability 0.125, perplexity is exactly 8.
+      </div>
+
+      <!-- Dynamically generated preset buttons -->
+      <div class="button-group" id="presetButtonsContainer">
+        <!-- Rendered via JavaScript loop -->
+      </div>
+
+      <!-- Dynamic token list container -->
+      <div id="simRows" class="sim-rows-container">
+        <!-- Rendered via JavaScript loop -->
+      </div>
+
+      <div class="sim-actions">
+        <button id="addRow" class="btn-outline">+ Add token</button>
+        <button id="normalizeBtn" class="btn-sm">⚖️ Normalize Probabilities (&sum;=1.0)</button>
+        <button id="randomizeBtn" class="btn-sm">🎲 Randomize</button>
+      </div>
+
+      <div id="simOut">
+        <!-- Dynamically calculated explanation output -->
+      </div>
+    </section>
+  </main>
+
+  <!-- Professional Footer -->
+  <footer class="footer">
+    <div>
+      <strong>Perplexity Explorer</strong> &mdash; Client-side LLM Token Probability &amp; Entropy Lab (MIT License)
+    </div>
+    <div>
+      Built by <a href="https://github.com/chetanyagulia05-ops" target="_blank" rel="noopener noreferrer">Chetanya Gulia</a>
+      &bull; <a href="https://github.com/chetanyagulia05-ops/perplexity-explorer" target="_blank" rel="noopener noreferrer">GitHub Source</a>
+    </div>
+  </footer>
+
+  <!-- Core Application Script (ES Module) -->
+  <script type="module" src="app.js"></script>
+</body>
+</html>

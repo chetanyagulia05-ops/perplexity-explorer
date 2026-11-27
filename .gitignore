@@ -1,0 +1,22 @@
+# Netlify local state and site IDs
+.netlify/
+
+# Environment variables and secrets
+.env
+.env.*
+*.pem
+*.key
+*.token
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Node / Build artifacts
+node_modules/
+dist/
+build/
+
+# Logs
+*.log
+npm-debug.log*
